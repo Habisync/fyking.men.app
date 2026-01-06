@@ -1,0 +1,416 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Enterprise Database Configuration for Million-Times Performance
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // Optional: Direct URL for connection pooling (use same as DATABASE_URL if not specified)
+  // directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// User management with authentication and enterprise features
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  name          String
+  avatar        String?  @db.Text
+  bio           String?   @db.Text
+  location      String?
+  latitude      Float?    // PostGIS spatial coordinate
+  longitude     Float?    // PostGIS spatial coordinate
+  isOnline      Boolean   @default(false) @map("is_online")
+  lastSeen      DateTime  @default(now()) @map("last_seen")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Authentication with enterprise security
+  authProvider  String?   @map("auth_provider") // 'email', 'google', 'apple', 'phone'
+  authId        String?   @map("auth_id") // External auth ID
+  emailVerified DateTime? @map("email_verified")
+  phoneVerified DateTime? @map("phone_verified")
+  mfaEnabled    Boolean   @default(false) @map("mfa_enabled")
+
+  // Enterprise preferences and personalization
+  interests     String[]
+  ageRange      Int?      @map("age_range") // Preferred age range
+  maxDistance   Int?      @map("max_distance") // Maximum distance in miles
+  gender        String?
+  seekingGender String?   @map("seeking_gender")
+  language      String    @default("en")
+  timezone      String    @default("UTC")
+
+  // Enterprise subscription and monetization
+  subscriptionTier SubscriptionTier @default(FREE) @map("subscription_tier")
+  subscriptionEnds DateTime? @map("subscription_ends")
+  trialEnds     DateTime? @map("trial_ends")
+  stripeCustomerId String? @map("stripe_customer_id")
+
+  // Enterprise analytics and engagement
+  profileViews  Int       @default(0) @map("profile_views")
+  swipeCount    Int       @default(0) @map("swipe_count")
+  matchCount    Int       @default(0) @map("match_count")
+  messageCount  Int       @default(0) @map("message_count")
+  eventCount    Int       @default(0) @map("event_count")
+  lastActiveAt  DateTime  @default(now()) @map("last_active_at")
+
+  // Enterprise content moderation
+  isVerified    Boolean   @default(false) @map("is_verified")
+  isBanned      Boolean   @default(false) @map("is_banned")
+  banReason     String?   @map("ban_reason") @db.Text
+  banExpires    DateTime? @map("ban_expires")
+  warningCount  Int       @default(0) @map("warning_count")
+
+  // Relations
+  sentMessages     Message[]            @relation("MessageSender")
+  receivedMessages Message[]            @relation("MessageReceiver")
+  conversations    Conversation[]       @relation("ConversationParticipants")
+  eventAttendees   EventAttendee[]
+  eventOrganizers  Event[]              @relation("EventOrganizer")
+  profileViewed    ProfileView[]        @relation("ProfileViewed")
+  profilesViewed   ProfileView[]        @relation("ProfileViewer")
+  blockedUsers     Block[]              @relation("BlockingUser")
+  blockedBy        Block[]              @relation("BlockedUser")
+  matches          Match[]              @relation("MatchUser1")
+  matchedBy        Match[]              @relation("MatchUser2")
+  reports          Report[]             @relation("Reporter")
+  reportedBy       Report[]             @relation("ReportedUser")
+  subscriptions    Subscription[]
+  notifications    Notification[]
+  analytics        UserAnalytics[]
+  typingIndicators ConversationTyping[]
+
+  @@map("users")
+  @@index([latitude, longitude], map: "idx_users_location")
+  @@index([isOnline], map: "idx_users_online")
+  @@index([lastSeen], map: "idx_users_last_seen")
+  @@index([authProvider, authId], map: "idx_users_auth")
+  @@index([subscriptionTier, subscriptionEnds], map: "idx_users_subscription")
+  @@index([gender, seekingGender, ageRange], map: "idx_users_demographics")
+}
+
+// Messaging system
+model Conversation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Participants
+  participants User[] @relation("ConversationParticipants")
+
+  // Messages
+  messages Message[]
+
+  // Typing indicators
+  typingIndicators ConversationTyping[]
+
+  // Metadata
+  lastMessageAt DateTime?
+  messageCount  Int       @default(0)
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  content        String
+  messageType    MessageType @default(TEXT)
+  mediaUrl       String?
+
+  // Sender/Receiver
+  senderId       String
+  receiverId     String
+  sender         User        @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver       User        @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  // Timestamps
+  createdAt      DateTime    @default(now())
+  editedAt       DateTime?
+  readAt         DateTime?
+
+  // AI features
+  isAiGenerated  Boolean     @default(false)
+  aiTranslation  String?     // Auto-translated content
+  aiReplySuggestion String?  // AI suggested reply
+
+  // Relations
+  conversationId  String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@map("messages")
+}
+
+// Events and social gatherings
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  description String
+  category    EventCategory
+
+  // Location
+  location    String
+  latitude    Float
+  longitude   Float
+  address     String?
+
+  // Timing
+  startTime   DateTime
+  endTime     DateTime
+
+  // Capacity
+  maxAttendees Int?
+  currentCount Int       @default(0)
+
+  // Pricing
+  price       Float?     @default(0)
+  currency    String     @default("USD")
+
+  // Organizer
+  organizerId String
+  organizer   User        @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+
+  // Metadata
+  imageUrl    String?
+  tags        String[]
+  isPublic    Boolean     @default(true)
+  requiresApproval Boolean @default(false)
+
+  // Timestamps
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  attendees   EventAttendee[]
+
+  @@map("events")
+}
+
+model EventAttendee {
+  id        String   @id @default(cuid())
+  eventId   String
+  userId    String
+  status    AttendeeStatus @default(INTERESTED)
+  createdAt DateTime @default(now())
+
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@map("event_attendees")
+}
+
+// Profile views and interactions
+model ProfileView {
+  id         String   @id @default(cuid())
+  viewerId   String
+  viewedId   String
+  createdAt  DateTime @default(now())
+
+  viewer     User @relation("ProfileViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  viewed     User @relation("ProfileViewed", fields: [viewedId], references: [id], onDelete: Cascade)
+
+  @@unique([viewerId, viewedId])
+  @@map("profile_views")
+}
+
+// Matching system
+model Match {
+  id         String    @id @default(cuid())
+  user1Id    String
+  user2Id    String
+  matchType  MatchType @default(MUTUAL)
+  strength  Float     @default(0.5) // 0-1 compatibility score
+  createdAt  DateTime  @default(now())
+
+  user1      User @relation("MatchUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2      User @relation("MatchUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+
+  @@unique([user1Id, user2Id])
+  @@map("matches")
+}
+
+// User blocking
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  blocker   User @relation("BlockingUser", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User @relation("BlockedUser", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@map("blocks")
+}
+
+// Content moderation
+model Report {
+  id         String      @id @default(cuid())
+  reporterId String
+  reportedId String
+  reason     ReportReason
+  description String?
+  status     ReportStatus @default(PENDING)
+  createdAt  DateTime    @default(now())
+  resolvedAt DateTime?
+
+  reporter   User @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported   User @relation("ReportedUser", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@map("reports")
+}
+
+// Subscription management
+model Subscription {
+  id            String            @id @default(cuid())
+  userId        String
+  tier          SubscriptionTier
+  status        SubscriptionStatus @default(ACTIVE)
+  startsAt      DateTime          @default(now())
+  endsAt        DateTime?
+  stripeSubscriptionId String?   @map("stripe_subscription_id")
+  stripePriceId String?          @map("stripe_price_id")
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// Notification system
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?            // Additional notification data
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// User analytics
+model UserAnalytics {
+  id            String   @id @default(cuid())
+  userId        String
+  eventType     String
+  eventData     Json?    // Event-specific data
+  sessionId     String?  // For session tracking
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  referrer      String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_analytics")
+  @@index([userId, createdAt], map: "idx_analytics_user_time")
+  @@index([eventType, createdAt], map: "idx_analytics_event_time")
+}
+
+// Conversation typing indicators
+model ConversationTyping {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  typing         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@map("conversation_typing")
+}
+
+
+
+// Subscription tiers
+enum SubscriptionTier {
+  FREE
+  PREMIUM
+  VIP
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  PENDING
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  LOCATION
+  SYSTEM
+}
+
+enum EventCategory {
+  GYM
+  CINEMA
+  MEETUP
+  DRINKS
+  FOOD
+  SPORTS
+  MUSIC
+  ART
+  TECH
+  OUTDOORS
+  TRAVEL
+  OTHER
+}
+
+enum AttendeeStatus {
+  INTERESTED
+  GOING
+  MAYBE
+  NOT_GOING
+}
+
+enum MatchType {
+  MUTUAL
+  AI_SUGGESTED
+  PROXIMITY
+  INTEREST_BASED
+}
+
+enum ReportReason {
+  INAPPROPRIATE_CONTENT
+  HARASSMENT
+  FAKE_PROFILE
+  SPAM
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+enum NotificationType {
+  MATCH
+  MESSAGE
+  PROFILE_VIEW
+  EVENT_REMINDER
+  EVENT_UPDATE
+  SUBSCRIPTION
+  SYSTEM
+}
