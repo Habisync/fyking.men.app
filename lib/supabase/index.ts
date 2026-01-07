@@ -1,6 +1,30 @@
 // Re-export all Supabase utilities
-export { createClient } from "./client";
+export { createClient, getClient } from "./client";
 export { createClient as createServerClient, createServiceClient } from "./server";
+
+// Enhanced realtime exports
+export { 
+  realtimeManager, 
+  useRealtimeMessages, 
+  useRealtimeTyping, 
+  useRealtimeNotifications,
+  type RealtimeMessage,
+  type TypingIndicator,
+  type PresenceState
+} from './realtime';
+
+// Storage exports  
+export { 
+  storageManager, 
+  uploadAvatar, 
+  uploadPhoto, 
+  uploadChatMedia, 
+  uploadStory, 
+  compressImage,
+  type StorageBucket,
+  type UploadOptions,
+  type UploadResult
+} from './storage';
 
 // Realtime subscription helpers
 import { createClient } from "./client";

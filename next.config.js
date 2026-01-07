@@ -1,9 +1,7 @@
-export default {
-  // Next.js 16: Enable Cache Components (revolutionary performance)
-  cacheComponents: true,
-  
-  // Next.js 16: Turbopack configuration
-  turbopack: {},
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // Tempo configuration
+  allowedDevOrigins: process.env.TEMPO === "true" ? ["https://*.tempo.build"] : [],
   
   experimental: {
     serverActions: { bodySizeLimit: '2mb' },
@@ -91,3 +89,5 @@ export default {
   // Static optimization
   trailingSlash: false,
 }
+
+export default nextConfig
